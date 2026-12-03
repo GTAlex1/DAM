@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '23 6 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/supabase-keepalive.yml']
 
 permissions:
   contents: read
@@ -13,12 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Query damm
+      # Probe an existing read-only API route without downloading rows.
+      - name: Check damm Data API
         env:
           SUPABASE_KEY: sb_publishable_vkMJHKoUCiaTGnSpycU7Bg_0-qlhKJc
           SUPABASE_URL: https://ywiprpasiafezfaajnfl.supabase.co
         run: |
-          curl --fail --silent --show-error --max-time 30 \
+          curl --head --fail --silent --show-error --max-time 30 \
             --retry 2 --output /dev/null \
             -H "apikey: $SUPABASE_KEY" \
-            "$SUPABASE_URL/rest/v1/roles?select=*&limit=1"
+            "$SUPABASE_URL/rest/v1/sitio_orden?select=id&limit=1"
