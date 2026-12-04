@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *' # Actualiza el calendario de clase cada media hora.
 
 permissions:
   contents: read
@@ -30,25 +32,48 @@ jobs:
         with:
           node-version: 20
 
+      - name: Generar la suscripción pública del calendario
+        run: node scripts/calendar-feed.mjs _site/calendario-clase.ics
+
+      - name: Evitar despliegues programados si no hay cambios
+        id: calendario
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          publicar=true
+          if [[ "$EVENT" == schedule ]] &&
+            curl --fail --silent --show-error --max-time 15 \
+              https://gtalex1.github.io/DAM/calendario-clase.ics -o "$RUNNER_TEMP/calendario.ics" &&
+            cmp -s _site/calendario-clase.ics "$RUNNER_TEMP/calendario.ics"; then
+            publicar=false
+          fi
+          echo "publicar=$publicar" >> "$GITHUB_OUTPUT"
+
       - name: Instalar dependencias
+        if: steps.calendario.outputs.publicar == 'true'
         run: npm ci --omit=dev
 
       - name: Generar «?v=», manifest e índice
+        if: steps.calendario.outputs.publicar == 'true'
         run: |
           node scripts/versionar.mjs
           node scripts/build-index.mjs
 
       - name: Preparar carpeta a publicar
+        if: steps.calendario.outputs.publicar == 'true'
         run: |
-          mkdir _site
           rsync -a --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='_site' \
             --exclude='scripts' --exclude='tests' ./ _site/
 
       - uses: actions/configure-pages@v5
+        if: steps.calendario.outputs.publicar == 'true'
 
       - uses: actions/upload-pages-artifact@v3
+        if: steps.calendario.outputs.publicar == 'true'
         with:
           path: _site
 
       - id: deployment
         uses: actions/deploy-pages@v4
+        if: steps.calendario.outputs.publicar == 'true'

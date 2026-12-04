@@ -2814,3 +2814,22 @@ html.page-introduccion{
 .page-calendario .cal-tipo[hidden]{ display:none; }
 .page-calendario .cal-tipo-op--global input:checked + span{ border-color:#4fc1ff; background:rgba(79,193,255,.12); }
 .page-calendario .cal-tipo-op--personal input:checked + span{ border-color:#dcdcaa; background:rgba(220,220,170,.12); }
+/* Suscripción de clase: discreta junto a los controles del calendario. */
+.cal-suscripcion {
+  margin: 0 0 1rem;
+  padding: .65rem .85rem;
+  border: 1px solid currentColor;
+  border-radius: .6rem;
+}
+.cal-suscripcion summary { cursor: pointer; font-weight: 650; }
+.cal-suscripcion label { display: block; font-size: .9rem; }
+.cal-suscripcion input {
+  box-sizing: border-box;
+  width: min(100%, 37rem);
+  margin: .25rem 0;
+  padding: .55rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+}

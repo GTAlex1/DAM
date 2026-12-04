@@ -37,6 +37,16 @@
   <button type="button" class="cal-btn cal-btn-primario" id="btnNuevoEvento" hidden>+ Añadir examen o tarea</button>
 </div>
 
+<details class="cal-suscripcion">
+  <summary>Suscribirse al calendario de DAM</summary>
+  <p>En Thunderbird, crea un calendario <strong>En la red</strong> y pega esta dirección.
+    La suscripción es de solo lectura y solo incluye exámenes y entregas de clase,
+    nunca tus eventos personales. Los cambios no aparecen al instante.</p>
+  <label for="cal-url-ics">Dirección del calendario (.ics)</label>
+  <input id="cal-url-ics" type="url" readonly spellcheck="false"
+    value="https://gtalex1.github.io/DAM/calendario-clase.ics">
+</details>
+
 <div class="mes-nav">
   <button id="mesAnterior" aria-label="Mes anterior">‹</button>
   <span class="mes-label" id="mesLabel"></span>

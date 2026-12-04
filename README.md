@@ -140,3 +140,14 @@ Para que funcione correctamente, necesitas:
 ## Objetivo
 
 Que los alumnos puedan tener una herramienta útil, clara y rápida para estudiar y organizar su curso sin tener que depender de documentos dispersos por internet o por otros sitios.
+
+## Suscripción al calendario de clase
+
+La página del calendario ofrece [una URL iCalendar de solo lectura](https://gtalex1.github.io/DAM/calendario-clase.ics)
+para suscribirse desde Thunderbird y otros calendarios compatibles. En Thunderbird, crea un calendario
+**En la red** y pega la URL en **Ubicación**. Importar el archivo como una cita no activa la suscripción.
+
+GitHub Pages comprueba el calendario aproximadamente cada 30 minutos y publica solo si ha cambiado
+(en un despliegue programado). A esto se suma el intervalo de actualización del cliente. El feed consulta
+Firestore sin autenticación, filtra los exámenes y entregas de clase por `ambito == global` y solo publica
+asignatura, título, fecha y hora. No incluye datos personales, marcas de tareas ni identificadores de usuarios.
