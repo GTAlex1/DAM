@@ -1214,6 +1214,11 @@ html.page-calendario{
 
 .page-calendario .cal-dots{ display:flex; gap:3px; flex-wrap:wrap; margin-top:auto; }
 .page-calendario .cal-dot{ width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.page-calendario .cal-dots{ align-items:center; }
+.page-calendario .cal-mas{
+  font-size:10px; font-weight:700; line-height:1.2; color:#fff;
+  font-variant-numeric:tabular-nums;
+}
 .page-calendario .dot-evaluacion{ background:var(--c-evaluacion); }
 .page-calendario .dot-cultural{ background:var(--c-cultural); }
 .page-calendario .dot-examen{ background:var(--c-examen); }

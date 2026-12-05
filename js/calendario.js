@@ -291,14 +291,19 @@ function pintaMes() {
     const etiquetaMini = tipoFondo
       ? `<div class="etiqueta-mini">${esc(evs.find(e => e.tipo === tipoFondo).label)}</div>` : '';
     // Punto hueco = evento personal. Las tareas que TÚ has completado se pintan atenuadas (clase "hecha")
-    const dots = otros.slice(0, 4).map(e =>
+    const visibles = otros.slice(0, 4);
+    const restantes = evs.length - visibles.length - (tipoFondo ? 1 : 0);
+    const mas = restantes > 0
+      ? `<span class="cal-mas" title="${restantes} ${restantes === 1 ? 'evento más' : 'eventos más'}">+${restantes}</span>`
+      : '';
+    const dots = visibles.map(e =>
       `<span class="cal-dot dot-${e.tipo}${e.ambito === 'personal' ? ' personal' : ''}${e.tipo === 'tarea' && hechas.has(e.id) ? ' hecha' : ''}"></span>`
     ).join('');
 
     html += `<div class="${clases.join(' ')}" data-fecha="${claveFecha(fecha)}">
       <div class="num">${d}</div>
       ${etiquetaMini}
-      <div class="cal-dots">${dots}</div>
+      <div class="cal-dots">${dots}${mas}</div>
     </div>`;
   }
 
