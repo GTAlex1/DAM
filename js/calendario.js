@@ -27,6 +27,8 @@ import {
   deleteField, onSnapshot, query, where, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js';
 
+import { diasHasta, enCurso, relojCentro, yaPaso } from './calendario-tiempo.js?v=0';
+
 const db = getFirestore(auth.app);
 
 const COL_EVENTOS = 'calendario_eventos';
@@ -70,7 +72,7 @@ function fechaDesdeClave(k) { const [y, m, d] = k.split('-').map(Number); return
 function claveValida(k) {
   return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && claveFecha(fechaDesdeClave(k)) === k;
 }
-function inicioDeHoy() { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+function inicioDeHoy() { return fechaDesdeClave(relojCentro().fecha); }
 
 // Todo texto que viene de Firestore lo escribe un usuario cualquiera: se escapa
 // SIEMPRE antes de meterlo en innerHTML (si no, alguien podría inyectar HTML/JS).
@@ -219,7 +221,7 @@ function guardarHechasLocal() {
 const igualesSets = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
 // ---------- Estado: mes mostrado ----------
-const hoy = new Date();
+let hoy = inicioDeHoy();
 let idxMes = mesesCurso.findIndex(m => m.year === hoy.getFullYear() && m.month === hoy.getMonth());
 if (idxMes === -1) {
   // Si hoy cae fuera del curso (verano, etc.), mostrar el mes más cercano dentro del rango.
@@ -236,6 +238,7 @@ const btnAnterior = $('mesAnterior');
 const btnSiguiente = $('mesSiguiente');
 const examenesListEl = $('examenesList');
 const tareasListEl = $('tareasList');
+const tareasVencidasListEl = $('tareasVencidasList');
 const msgEl = $('msgCal');
 const btnNuevo = $('btnNuevoEvento');
 const avisoSesion = $('avisoSesion');
@@ -424,6 +427,7 @@ async function marcarTarea(id, hecha, checkbox) {
     checkbox.checked = !hecha;
     item?.classList.toggle('item-hecha', !hecha);
     pintaMes();
+    pintaExamenes();
     mostrarMsg(mensajeError(err, 'guardar el estado de la tarea'), 'err');
   }
 }
@@ -439,7 +443,7 @@ function cargarHechas() {
     if (mapa && typeof mapa === 'object') {
       for (const [k, v] of Object.entries(mapa)) if (v === true) nuevo.add(k);
     }
-    if (!igualesSets(nuevo, hechas)) { hechas = nuevo; pintaMes(); pintaDetalle(); }
+    if (!igualesSets(nuevo, hechas)) { hechas = nuevo; pintaMes(); pintaDetalle(); pintaExamenes(); }
   }, err => {
     console.error('Error al leer las tareas completadas:', err);
     mostrarMsg(mensajeError(err, 'leer tus tareas completadas'), 'err');
@@ -447,51 +451,58 @@ function cargarHechas() {
 }
 
 // ---------- Próximos exámenes (solo Firestore) ----------
-function textoCuenta(e) {
-  const n = Math.round((e.ini - inicioDeHoy()) / 86400000);
-  return { n, texto: n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días` };
+function textoCuenta(e, reloj) {
+  const n = diasHasta(e.fechaClave, reloj.fecha);
+  return { n, texto: enCurso(e, reloj) ? 'en curso' : n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días` };
 }
 
-// «Próximas tareas»: pendientes primero, con barra de progreso.
-function pintaTareasProximas(inicioHoy) {
-  if (!tareasListEl) return;
-  const lista = eventosDin.filter(e => e.tipo === 'tarea' && e.ini >= inicioHoy)
+function htmlTareaAgenda(e, reloj, vencida = false) {
+  const h = hechas.has(e.id);
+  const c = vencida ? { n: 0, texto: 'Vencida' } : textoCuenta(e, reloj);
+  return `<div class="examen-item tarea-prox${h ? ' item-hecha' : ''}" role="button" tabindex="0" data-evid="${esc(e.id)}">
+    <span class="e-fecha">${formatoCorto(e.ini)}</span>
+    <span class="e-info"><span class="e-linea"><span class="e-label">${esc(e.label)}</span>${htmlInsignia(e)}</span></span>
+    <span class="e-cuenta${!h && c.n <= 3 ? ' pronto' : ''}">${h ? '¡Hecha!' : c.texto}</span>
+  </div>`;
+}
+
+function pintaTareasProximas(reloj) {
+  const tareas = eventosDin.filter(e => e.tipo === 'tarea');
+  const lista = tareas.filter(e => !yaPaso(e, reloj))
     .sort((a, b) => (hechas.has(a.id) - hechas.has(b.id)) || a.ini - b.ini || a.label.localeCompare(b.label, 'es'));
   const n = lista.filter(e => hechas.has(e.id)).length;
   const progreso = lista.length
     ? `<div class="tareas-progreso"><progress max="${lista.length}" value="${n}"></progress><span>${n} de ${lista.length} hechas${n === lista.length ? ' 🎉' : ''}</span></div>` : '';
-  tareasListEl.innerHTML = progreso + (lista.map(e => {
-    const h = hechas.has(e.id);
-    const c = textoCuenta(e);
-    return `<div class="examen-item tarea-prox${h ? ' item-hecha' : ''}" role="button" tabindex="0" data-evid="${esc(e.id)}">
-      <span class="e-fecha">${formatoCorto(e.ini)}</span>
-      <span class="e-info"><span class="e-linea"><span class="e-label">${esc(e.label)}</span>${htmlInsignia(e)}</span></span>
-      <span class="e-cuenta${!h && c.n <= 3 ? ' pronto' : ''}">${h ? '¡Hecha!' : c.texto}</span>
-    </div>`;
-  }).join('') || `<p class="vacio">No hay tareas próximas.</p>`);
+  if (tareasListEl) tareasListEl.innerHTML = progreso + (lista.map(e => htmlTareaAgenda(e, reloj)).join('')
+    || `<p class="vacio">No hay tareas próximas.</p>`);
+  const vencidas = tareas.filter(e => !hechas.has(e.id) && yaPaso(e, reloj))
+    .sort((a, b) => b.ini - a.ini || a.label.localeCompare(b.label, 'es'));
+  if (tareasVencidasListEl) tareasVencidasListEl.innerHTML = vencidas.map(e => htmlTareaAgenda(e, reloj, true)).join('')
+    || `<p class="vacio">No hay tareas vencidas sin marcar.</p>`;
 }
 
-function pintaExamenes() {
-  if (estadoEventos === 'cargando') {
-    examenesListEl.innerHTML = `<p class="vacio">Cargando exámenes…</p>`;
-    return;
-  }
-  if (estadoEventos === 'error') {
+let ultimoRelojAgenda = relojCentro();
+function pintaExamenes(reloj = relojCentro()) {
+  ultimoRelojAgenda = reloj;
+  if (estadoEventos !== 'ok') {
+    const cargando = estadoEventos === 'cargando';
     const permisos = errorEventos?.code === 'permission-denied';
-    examenesListEl.innerHTML = `<p class="vacio vacio-error">${permisos
-      ? 'No se pudieron leer los exámenes: Firestore ha denegado el acceso (revisa que las reglas estén publicadas).'
-      : 'No se pudieron cargar los exámenes. Comprueba tu conexión y recarga la página.'}</p>`;
+    examenesListEl.innerHTML = `<p class="vacio${cargando ? '' : ' vacio-error'}">${cargando
+      ? 'Cargando exámenes…' : permisos
+        ? 'No se pudieron leer los exámenes: Firestore ha denegado el acceso (revisa que las reglas estén publicadas).'
+        : 'No se pudieron cargar los exámenes. Comprueba tu conexión y recarga la página.'}</p>`;
+    const estado = `<p class="vacio${cargando ? '' : ' vacio-error'}">${cargando ? 'Cargando tareas…' : 'No se pudieron cargar las tareas.'}</p>`;
+    if (tareasListEl) tareasListEl.innerHTML = estado;
+    if (tareasVencidasListEl) tareasVencidasListEl.innerHTML = estado;
     return;
   }
-  // eventosDin ya mezcla los exámenes de la clase (globales) y los personales del usuario con sesión.
-  const inicioHoy = inicioDeHoy();
   const proximos = eventosDin
-    .filter(e => e.tipo === 'examen' && e.ini >= inicioHoy)
-    .sort((a, b) => a.ini - b.ini || (a.hora || '99:99').localeCompare(b.hora || '99:99') || a.label.localeCompare(b.label, 'es'));
+    .filter(e => e.tipo === 'examen' && !yaPaso(e, reloj))
+    .sort((a, b) => a.ini - b.ini || comparaEventosDia(a, b));
 
   examenesListEl.innerHTML = proximos.map(e => {
     const meta = [e.hora, e.lugar].filter(Boolean).join(' · ');
-    const c = textoCuenta(e);
+    const c = textoCuenta(e, reloj);
     return `<div class="examen-item" role="button" tabindex="0" data-evid="${esc(e.id)}" title="Ver el detalle${puedeGestionar(e) ? ', editarlo o eliminarlo' : ''}">
       <span class="e-fecha">${formatoCorto(e.ini)}</span>
       <span class="e-info">
@@ -501,7 +512,7 @@ function pintaExamenes() {
       <span class="e-cuenta${c.n <= 7 ? ' pronto' : ''}">${c.texto}</span>
     </div>`;
   }).join('') || `<p class="vacio">No hay exámenes próximos anotados.</p>`;
-  pintaTareasProximas(inicioHoy);
+  pintaTareasProximas(reloj);
 }
 
 // Pulsar un examen de la lista lleva al día en el calendario y resalta su ficha, que es
@@ -520,21 +531,20 @@ function irAEvento(id) {
     setTimeout(() => ficha.classList.remove('destacado'), 2000);
   }
 }
-examenesListEl.addEventListener('click', e => {
-  const it = e.target.closest('.examen-item[data-evid]');
-  if (it) irAEvento(it.dataset.evid);
-});
-tareasListEl?.addEventListener('click', e => {
-  const it = e.target.closest('.examen-item[data-evid]');
-  if (it) irAEvento(it.dataset.evid);
-});
-examenesListEl.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  const it = e.target.closest('.examen-item[data-evid]');
-  if (!it) return;
-  e.preventDefault();
-  irAEvento(it.dataset.evid);
-});
+for (const lista of [examenesListEl, tareasListEl, tareasVencidasListEl]) {
+  if (!lista) continue;
+  lista.addEventListener('click', e => {
+    const it = e.target.closest('.examen-item[data-evid]');
+    if (it) irAEvento(it.dataset.evid);
+  });
+  lista.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const it = e.target.closest('.examen-item[data-evid]');
+    if (!it) return;
+    e.preventDefault();
+    irAEvento(it.dataset.evid);
+  });
+}
 
 // ---------- Lectura en tiempo real de los eventos ----------
 // Firestore no filtra por reglas: una consulta solo se acepta si ELLA MISMA garantiza que todo lo
@@ -676,7 +686,7 @@ function abrirModal({ fecha, evento } = {}) {
     campos.temario.value = evento.temario;
     campos.descripcion.value = evento.descripcion;
   } else {
-    const hoyClave = claveFecha(new Date());
+    const hoyClave = relojCentro().fecha;
     const porDefecto = fecha && fecha >= FECHA_MIN && fecha <= FECHA_MAX ? fecha
       : (hoyClave >= FECHA_MIN && hoyClave <= FECHA_MAX ? hoyClave : FECHA_MIN);
     campos.fecha.value = porDefecto;
@@ -861,15 +871,16 @@ watchAuth(u => {
   // intento anterior falló; los personales se reenganchan cada vez que cambia el usuario.
   if (primeraVez || estadoEventos === 'error') iniciarEscuchaGlobal();
   primeraVez = false;
-  pintaMes(); pintaDetalle(); // muestra u oculta los botones de añadir/editar y las marcas del usuario
+  pintaMes(); pintaDetalle(); pintaExamenes(); // sesión y marcas
 });
 
 // ---------- Próximos 5 festivos (festivo + vacaciones), aunque sean de otro mes ----------
 function textoRango(e) {
   return e.fin ? `${formatoCorto(e.ini)} – ${formatoCorto(e.fin)}` : formatoCorto(e.ini);
 }
-{
-  const inicioHoy = inicioDeHoy();
+function pintaFestivos() {
+  const reloj = relojCentro();
+  const inicioHoy = fechaDesdeClave(reloj.fecha);
   const festivos = eventosFijos
     .filter(e => e.tipo === 'festivo' || e.tipo === 'vacaciones')
     .filter(e => (e.fin || e.ini) >= inicioHoy)
@@ -877,7 +888,7 @@ function textoRango(e) {
     .slice(0, 5);
 
   const cuenta = e => {
-    const n = Math.round((e.ini - inicioHoy) / 86400000);
+    const n = diasHasta(claveFecha(e.ini), reloj.fecha);
     return n === 0 ? 'hoy' : n === 1 ? 'mañana' : n < 0 ? 'en curso' : `en ${n} días`;
   };
   $('festivosList').innerHTML = festivos.map(e => `<div class="festivo-item tipo-${e.tipo}">
@@ -906,3 +917,29 @@ pintaMes();
 pintaDetalle();
 pintaExamenes();
 actualizarInterfazSesion();
+pintaFestivos();
+
+function refrescarHoraAgenda() {
+  const reloj = relojCentro();
+  const anterior = ultimoRelojAgenda;
+  const cambiaDia = reloj.fecha !== claveFecha(hoy);
+  if (cambiaDia) {
+    const seguiaHoy = mismoDia(fechaSeleccionada, hoy)
+      && mesesCurso[idxMes].year === hoy.getFullYear() && mesesCurso[idxMes].month === hoy.getMonth();
+    hoy = fechaDesdeClave(reloj.fecha);
+    if (seguiaHoy) {
+      const mes = mesesCurso.findIndex(m => m.year === hoy.getFullYear() && m.month === hoy.getMonth());
+      if (mes !== -1) idxMes = mes;
+      fechaSeleccionada = hoy;
+    }
+    pintaMes(); pintaDetalle(); pintaFestivos();
+  }
+  const cambiaAgenda = cambiaDia || reloj.fecha !== anterior.fecha || (
+    reloj.minuto !== anterior.minuto && eventosDin.some(e =>
+      yaPaso(e, anterior) !== yaPaso(e, reloj) || enCurso(e, anterior) !== enCurso(e, reloj))
+  );
+  if (cambiaAgenda) pintaExamenes(reloj);
+}
+setInterval(refrescarHoraAgenda, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescarHoraAgenda(); });
+window.addEventListener('focus', refrescarHoraAgenda);
