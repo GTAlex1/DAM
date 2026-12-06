@@ -17,8 +17,9 @@ import {
   getFirestore, collection, onSnapshot, query, where,
 } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js';
 
+import { diasHasta, enCurso, relojCentro, yaPaso } from './calendario-tiempo.js?v=0';
+
 const COL_EVENTOS = 'calendario_eventos';
-const MS_DIA = 86400000;
 
 /* ---------- Asignaturas ---------- */
 
@@ -91,7 +92,6 @@ const claveFechaValida = (k) => {
   return f.getFullYear() === y && f.getMonth() === m - 1 && f.getDate() === d;
 };
 const fechaDesdeClave = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-const inicioDeHoy = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
 
 // Mismas reglas que normalizarEvento() de calendario.js, limitado a exámenes.
 function normalizarExamen(id, d) {
@@ -102,9 +102,10 @@ function normalizarExamen(id, d) {
   return {
     id,
     ini: fechaDesdeClave(d.fecha),
+    fechaClave: d.fecha,
     asignatura: String(d.asignatura ?? '').trim().slice(0, 80),
     titulo: titulo.slice(0, 120),
-    hora: typeof d.hora === 'string' && /^\d{2}:\d{2}$/.test(d.hora) ? d.hora : '',
+    hora: typeof d.hora === 'string' ? d.hora.trim().slice(0, 25) : '',
   };
 }
 
@@ -126,11 +127,11 @@ function crearHero() {
   return { hero, cuenta, meta };
 }
 
-function pintarHero({ hero, cuenta, meta }, estado, examen) {
+function pintarHero({ hero, cuenta, meta }, estado, examen, reloj) {
   hero.dataset.estado = estado;
   if (estado === 'ok' && examen) {
-    const n = Math.round((examen.ini - inicioDeHoy()) / MS_DIA);
-    cuenta.textContent = n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : `${n} días`;
+    const n = diasHasta(examen.fechaClave, reloj.fecha);
+    cuenta.textContent = enCurso(examen, reloj) ? 'En curso' : n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : `${n} días`;
     const fecha = examen.ini.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
     meta.textContent = [examen.asignatura || examen.titulo, fecha, examen.hora].filter(Boolean).join(' · ');
   } else if (estado === 'vacio') {
@@ -230,11 +231,11 @@ export function iniciarInicio(raiz) {
 
   const repintarExamen = () => {
     if (estado === 'cargando' || estado === 'error') { pintarHero(refsHero, estado); return; }
-    const hoy = inicioDeHoy();
+    const reloj = relojCentro();
     const proximo = [...fuentes.global.values(), ...fuentes.personal.values()]
-      .filter((e) => e.ini >= hoy)
+      .filter((e) => !yaPaso(e, reloj))
       .sort((a, b) => a.ini - b.ini || (a.hora || '99:99').localeCompare(b.hora || '99:99'))[0];
-    pintarHero(refsHero, proximo ? 'ok' : 'vacio', proximo);
+    pintarHero(refsHero, proximo ? 'ok' : 'vacio', proximo, reloj);
   };
 
   onSnapshot(query(collection(db, COL_EVENTOS), where('ambito', '==', 'global')), (snap) => {
@@ -263,6 +264,10 @@ export function iniciarInicio(raiz) {
     });
   });
 
-  // Si la app queda abierta de un día para otro, la cuenta atrás se recalcula al volver.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) repintarExamen(); });
+  // Actualiza incluso sin un nuevo documento de Firestore al cruzar una hora o medianoche.
+  const refrescarVisible = () => { if (!document.hidden && raiz.dataset.mVista === 'inicio') repintarExamen(); };
+  setInterval(refrescarVisible, 15000);
+  document.addEventListener('visibilitychange', refrescarVisible);
+  window.addEventListener('focus', refrescarVisible);
+  raiz.addEventListener('m:vista', (e) => { if (e.detail?.vista === 'inicio') repintarExamen(); });
 }
