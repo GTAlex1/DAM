@@ -17,7 +17,7 @@ import {
   getFirestore, collection, onSnapshot, query, where,
 } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js';
 
-import { diasHasta, enCurso, relojCentro, yaPaso } from './calendario-tiempo.js?v=0';
+import { diasHasta, enCurso, relojCentro, yaPaso } from './calendario-tiempo.js?v=762ca0d7';
 
 const COL_EVENTOS = 'calendario_eventos';
 
