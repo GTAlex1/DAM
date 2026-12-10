@@ -27,7 +27,7 @@ import {
   deleteField, onSnapshot, query, where, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js';
 
-import { diasHasta, enCurso, relojCentro, yaPaso } from './calendario-tiempo.js?v=762ca0d7';
+import { diasHasta, enCurso, instanteHoraMadrid, relojCentro, yaPaso } from './calendario-tiempo.js?v=762ca0d7';
 
 const db = getFirestore(auth.app);
 
@@ -163,12 +163,15 @@ function normalizarEvento(id, d) {
   const asignatura = String(d.asignatura ?? '').trim();
   const titulo = String(d.titulo ?? '').trim();
   if (!titulo) return null;
+  const hora = typeof d.hora === 'string' ? d.hora : '';
+  const plazo = d.tipo === 'tarea' ? instanteHoraMadrid(d.fecha, hora) : null;
   return {
     id, dinamico: true, tipo: d.tipo, ambito: d.ambito,
     fechaClave: d.fecha, ini: fechaDesdeClave(d.fecha),
     asignatura, titulo,
     label: asignatura ? `${asignatura} — ${titulo}` : titulo,
-    hora: typeof d.hora === 'string' ? d.hora : '',
+    hora: d.tipo === 'tarea' && !plazo ? '' : hora,
+    venceEn: plazo?.getTime(),
     lugar: typeof d.lugar === 'string' ? d.lugar : '',
     temario: typeof d.temario === 'string' ? d.temario : '',
     descripcion: typeof d.descripcion === 'string' ? d.descripcion : '', // solo tareas
@@ -362,6 +365,7 @@ function htmlItemDetalle(e) {
       <div class="item-linea">
         <label class="tarea-check"><input type="checkbox" data-hecha="${esc(e.id)}"${hecha ? ' checked' : ''}><span class="tarea-label">${esc(e.label)}</span></label>${htmlInsignia(e)}
       </div>
+      ${e.hora ? `<div class="item-meta">${campo('Hora límite', e.hora)}</div>` : ''}
       ${e.descripcion ? `<div class="item-explicacion"><span class="meta-k">Descripción</span>${esc(e.descripcion)}</div>` : ''}
     </div>${htmlAcciones(e)}</div>`;
   }
@@ -459,10 +463,12 @@ function textoCuenta(e, reloj) {
 function htmlTareaAgenda(e, reloj, vencida = false) {
   const h = hechas.has(e.id);
   const c = vencida ? { n: 0, texto: 'Vencida' } : textoCuenta(e, reloj);
+  const texto = h ? '¡Hecha!' : e.hora && c.texto === 'hoy' ? 'Hoy' : c.texto;
+  const etiqueta = [texto, e.hora].filter(Boolean).join(' · ');
   return `<div class="examen-item tarea-prox${h ? ' item-hecha' : ''}" role="button" tabindex="0" data-evid="${esc(e.id)}">
     <span class="e-fecha">${formatoCorto(e.ini)}</span>
     <span class="e-info"><span class="e-linea"><span class="e-label">${esc(e.label)}</span>${htmlInsignia(e)}</span></span>
-    <span class="e-cuenta${!h && c.n <= 3 ? ' pronto' : ''}">${h ? '¡Hecha!' : c.texto}</span>
+    <span class="e-cuenta${!h && c.n <= 3 ? ' pronto' : ''}">${esc(etiqueta)}</span>
   </div>`;
 }
 
@@ -681,7 +687,8 @@ function abrirModal({ fecha, evento } = {}) {
     if (ASIGNATURAS.includes(evento.asignatura)) selAsig.value = evento.asignatura;
     else { selAsig.value = OTRA; campos.asignaturaOtra.value = evento.asignatura; }
     campos.titulo.value = evento.titulo;
-    campos.hora.value = evento.hora;
+    campos.hora.value = evento.tipo === 'examen' ? evento.hora : '';
+    campos.horaLimite.value = evento.tipo === 'tarea' ? evento.hora : '';
     campos.lugar.value = evento.lugar;
     campos.temario.value = evento.temario;
     campos.descripcion.value = evento.descripcion;
@@ -732,6 +739,12 @@ function leerFormulario() {
     if (datos.lugar.length > 60) return { error: 'El lugar admite 60 caracteres como máximo.', campo: campos.lugar };
     if (datos.temario.length > 1500) return { error: 'El temario admite 1500 caracteres como máximo.', campo: campos.temario };
   } else {
+    const hora = campos.horaLimite.value;
+    if (hora && !instanteHoraMadrid(fecha, hora)) {
+      return { error: 'Esa hora no existe en el horario peninsular para la fecha elegida.', campo: campos.horaLimite };
+    }
+    if (hora) datos.hora = hora;
+    else if (editando) datos.hora = deleteField();
     const descripcion = campos.descripcion.value.trim();
     if (descripcion.length > 1500) return { error: 'La descripción admite 1500 caracteres como máximo.', campo: campos.descripcion };
     // Sin descripción no se guarda el campo (así las tareas siguen valiendo con las reglas antiguas);

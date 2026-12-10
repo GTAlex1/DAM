@@ -16,9 +16,15 @@ test('timezone on summer/winter, all-day deadline, stable UIDs, no creator or pr
   const v = buildCalendar([verano]);
   assert.match(v, /DTSTART:20260714T061500Z\r\n/);
   assert.match(buildCalendar([mk('test', { fecha: '2026-12-04' })]), /DTSTART:20261204T071500Z/);
-  const updated = buildCalendar([mk('sample', { fecha: '2026-07-15', tipo: 'tarea' })]);
+  const updated = buildCalendar([mk('sample', { fecha: '2026-07-15', tipo: 'tarea', hora: '' })]);
   assert.equal(v.match(/UID:[^\r]+/)[0], updated.match(/UID:[^\r]+/)[0]);
   assert.match(updated, /DTSTART;VALUE=DATE:20260715/);
+  const conHora = buildCalendar([mk('sample', { fecha: '2026-12-08', tipo: 'tarea', hora: '14:00' })]);
+  assert.match(conHora, /DTSTART:20261208T130000Z\r\n/);
+  assert.match(conHora, /SUMMARY:Entrega · Programación/);
+  assert.equal(v.match(/UID:[^\r]+/)[0], conHora.match(/UID:[^\r]+/)[0]);
+  assert.match(buildCalendar([mk('dst', { fecha: '2027-03-28', tipo: 'tarea', hora: '02:30' })]),
+    /DTSTART;VALUE=DATE:20270328/);
   assert.doesNotMatch(v, /DONOTSHOW|UNUSED/);
   assert.match(buildCalendar([{ readTime: '2032-01-01' }]), /^BEGIN:VCALENDAR[\s\S]*END:VCALENDAR/);
 });

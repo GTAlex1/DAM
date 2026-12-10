@@ -2,15 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { instanteHoraMadrid } from '../js/calendario-tiempo.js';
 
 const documentPath = 'projects/damm-29df1/databases/(default)/documents';
 const calendarPath = `${documentPath}/calendario_eventos/`;
 const endpoint = `https://firestore.googleapis.com/v1/${documentPath}:runQuery`;
 const fields = ['ambito', 'tipo', 'fecha', 'asignatura', 'titulo', 'hora'];
-const formatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
 
 const utc = date => date.toISOString().replaceAll(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const textValue = value => value.replaceAll(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/g, '')
@@ -28,19 +25,6 @@ function fold(line) {
     octets += bytes;
   }
   return result;
-}
-
-function madridUtc(date, time) {
-  const local = Date.parse(`${date}T${time}:00Z`);
-  const expected = date.split('-').join('') + time.replace(':', '');
-  // Spain's UTC offsets for the supported school calendar years are +01/+02.
-  // Search the earliest valid instant if the clock repeats an hour in autumn.
-  for (const offset of [2, 1]) {
-    const candidate = new Date(local - offset * 3_600_000);
-    const parts = Object.fromEntries(formatter.formatToParts(candidate).map(p => [p.type, p.value]));
-    if (parts.year + parts.month + parts.day + parts.hour + parts.minute === expected) return utc(candidate);
-  }
-  throw new Error('Hora local de Madrid inexistente');
 }
 
 export function buildCalendar(rows) {
@@ -62,7 +46,7 @@ export function buildCalendar(rows) {
     const date = field('fecha');
     const title = field('titulo')?.trim();
     const subject = field('asignatura')?.trim();
-    const time = tipo === 'examen' ? field('hora') || '' : '';
+    const time = field('hora') || '';
     const update = new Date(doc.updateTime);
     if (!id || id.includes('/') || seen.has(id) || !['examen', 'tarea'].includes(tipo) ||
         typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date) ||
@@ -75,7 +59,10 @@ export function buildCalendar(rows) {
     seen.add(id);
     const uid = createHash('sha256').update(doc.name).digest('hex') + '@gtalex1.github.io';
     const prefix = tipo === 'examen' ? 'Examen' : 'Entrega';
-    const dateStart = time ? 'DTSTART:' + madridUtc(date, time) : 'DTSTART;VALUE=DATE:' + date.replaceAll('-', '');
+    const instant = time ? instanteHoraMadrid(date, time) : null;
+    if (time && !instant && tipo === 'examen') throw new Error('Hora local de Madrid inexistente');
+    // Un horario de entregas legado o escrito fuera de la interfaz no debe impedir publicar el calendario.
+    const dateStart = instant ? 'DTSTART:' + utc(instant) : 'DTSTART;VALUE=DATE:' + date.replaceAll('-', '');
     records.push({ uid, lines: [
       'BEGIN:VEVENT', 'UID:' + uid, 'DTSTAMP:' + utc(update),
       'LAST-MODIFIED:' + utc(update), dateStart,

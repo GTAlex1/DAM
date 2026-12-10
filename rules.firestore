@@ -112,7 +112,7 @@ service cloud.firestore {
       return v is string && v.size() <= max;
     }
     // Campos editables + forma según el tipo. Los exámenes llevan siempre
-    // hora/lugar/temario (pueden ir vacíos); las tareas no los llevan.
+    // hora/lugar/temario (pueden ir vacíos); las tareas solo llevan hora si hay plazo.
     function eventoValido(d) {
       return d.keys().hasAll(['tipo', 'fecha', 'asignatura', 'titulo', 'ambito', 'usuario_uid', 'creado'])
           && d.tipo in ['examen', 'tarea']
@@ -128,8 +128,9 @@ service cloud.firestore {
                 && (d.hora == '' || d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))
                 && textoOpcional(d.lugar, 60)
                 && textoOpcional(d.temario, 1500)
-              : d.keys().hasOnly(['tipo', 'fecha', 'asignatura', 'titulo', 'descripcion', 'ambito', 'usuario_uid', 'creado'])
-                && (!('descripcion' in d) || textoOpcional(d.descripcion, 1500)));
+              : d.keys().hasOnly(['tipo', 'fecha', 'asignatura', 'titulo', 'descripcion', 'hora', 'ambito', 'usuario_uid', 'creado'])
+                && (!('descripcion' in d) || textoOpcional(d.descripcion, 1500))
+                && (!('hora' in d) || (d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))));
     }
     // ¿Puede quien hace la petición editar/borrar este evento (`e` = datos actuales)?
     function puedeGestionarEvento(e) {
